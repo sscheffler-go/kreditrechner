@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kreditrechner</title>
+<meta name="claude:search" content="Ein Kreditrechner für das iPad: links gibt man Kreditsumme, Zinssatz, Rate, Laufzeit, Sondertilgung und Schlussrate ein, rechts erscheint der vollständige Tilgungsplan mit Zinsen, Tilgung und Restschuld. Dazu gibt es eine Aufteilung als Ringdiagramm, einen Kreditverlauf als Balkendiagramm und einen Export als Excel-Datei. Ähnlich einem Annuitätenrechner oder Tilgungsrechner.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2e57">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kreditrechner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#eef1f5,#0d1117);--panel:light-dark(#ffffff,#161b22);--ink:light-dark(#14202e,#e6edf3);--mute:light-dark(#5b6878,#8b98a8);
+--line:light-dark(#d9dee6,#2a323d);--field:light-dark(#f5f7fa,#0f141a);--nav:#0b2e57;--acc:light-dark(#1a66c9,#5ea0f0);
+--zins:light-dark(#e0603f,#e86f50);--til:light-dark(#2a78d6,#4a8fe0);--son:light-dark(#8a63d2,#9a7ae0);--seg:light-dark(#e6eaf0,#222a35)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--nav);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px);display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+header #name{flex:1;background:transparent;border:0;border-bottom:1px solid rgba(255,255,255,.25);color:#fff;font-size:16px;padding:6px 2px;max-width:420px}
+header #name::placeholder{color:rgba(255,255,255,.55)}
+header .sp{flex:1}
+.hb{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:10px;padding:0 14px;height:44px;display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;white-space:nowrap}
+.hb:active{background:rgba(255,255,255,.25)}
+.hb.xl{background:#1d7f45;border-color:#1d7f45}
+.hb svg{width:20px;height:20px}
+@media(max-width:700px){header h1{display:none}.hb span{display:none}}
+</style>
+<header>
+  <h1>Kreditrechner</h1>
+  <input id="name" placeholder="Bezeichnung, z. B. Autokredit" autocomplete="off">
+  <span class="sp"></span>
+  <button class="hb" id="btnCopy" title="Tabelle kopieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Kopieren</span></button>
+  <button class="hb xl" id="btnXlsx" title="Als Excel exportieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Excel-Export</span></button>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:400px minmax(0,1fr);gap:16px;padding:16px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);align-items:start}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+aside.card{padding:6px 16px 16px;position:sticky;top:80px;max-height:calc(100vh - 96px);overflow:auto}
+@media(max-width:960px){aside.card{position:static;max-height:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px}}
+@media(max-width:620px){aside.card{grid-template-columns:minmax(0,1fr)}}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row>label,.row>.lb{font-size:15px;color:var(--ink);flex:none}
+.row.col{flex-direction:column;align-items:stretch;gap:8px}
+.row .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sub{font-size:12.5px;color:var(--mute)}
+.seg{display:flex;background:var(--seg);border-radius:10px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:8px;min-height:38px;padding:0 10px;font-size:14px;cursor:pointer;color:var(--ink);white-space:nowrap}
+.seg button.on{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.18);font-weight:600}
+.field{display:flex;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:10px;height:44px;padding:0 10px;width:170px}
+.field input{border:0;background:transparent;width:100%;text-align:right;font-size:17px;outline:none;font-variant-numeric:tabular-nums}
+.field .u{color:var(--mute);margin-left:6px;font-size:15px}
+.field:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent)}
+.field.ro{background:color-mix(in srgb,var(--acc) 10%,var(--panel));border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
+.field.ro input{font-weight:700;color:var(--acc)}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--field);font-size:22px;line-height:1;cursor:pointer;flex:none;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.step button:active{background:var(--seg)}
+.step .field{width:auto;flex:1}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+input[type=month]{background:var(--field);border:1px solid var(--line);border-radius:10px;height:44px;padding:0 10px;font-size:16px}
+.lz{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lz .sub{margin-bottom:4px}
+.dis{opacity:.45;pointer-events:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+<main>
+<aside class="card" id="inputs">
+  <div class="row col"><div class="top"><span class="lb">Berechnen</span><span class="sub" id="modeHint"></span></div>
+    <div class="seg" data-k="mode"><button data-v="payment">Zahlbetrag</button><button data-v="term">Laufzeit</button></div></div>
+  <div class="row col"><span class="lb">Zahlungen</span>
+    <div class="seg" data-k="payFreq"><button data-v="12">Monatlich</button><button data-v="4">pro Quartal</button><button data-v="1">Jährlich</button></div></div>
+  <div class="row col"><span class="lb">Zinsperiode</span>
+    <div class="seg" data-k="intFreq"><button data-v="12">Monatlich</button><button data-v="4">pro Quartal</button><button data-v="1">Jährlich</button></div></div>
+  <div class="row col"><span class="lb">Zahlung fällig</span>
+    <div class="seg" data-k="timing"><button data-v="pre">Periodenanfang</button><button data-v="post">Periodenende</button></div></div>
+
+  <div class="row col"><div class="top"><label for="P">Kreditsumme</label>
+    <div class="field"><input id="P" inputmode="decimal" autocomplete="off"><span class="u">€</span></div></div>
+    <input type="range" id="Pr" min="1000" max="300000" step="500" aria-label="Kreditsumme Regler"></div>
+
+  <div class="row col"><div class="top"><label for="rate">Zinssatz p.a.</label>
+    <div class="step"><button data-step="rate" data-d="-0.05" aria-label="Zins senken">−</button><div class="field" style="width:110px"><input id="rate" inputmode="decimal" autocomplete="off"><span class="u">%</span></div><button data-step="rate" data-d="0.05" aria-label="Zins erhöhen">+</button></div></div>
+    <input type="range" id="rater" min="0" max="15" step="0.05" aria-label="Zinssatz Regler"></div>
+
+  <div class="row col" id="termBox"><div class="top"><span class="lb">Laufzeit</span><span class="sub" id="termHint"></span></div>
+    <div class="lz">
+      <div><div class="sub">Jahre</div><div class="step"><button data-step="years" data-d="-1" aria-label="Jahre weniger">−</button><div class="field"><input id="years" inputmode="numeric" autocomplete="off"></div><button data-step="years" data-d="1" aria-label="Jahre mehr">+</button></div></div>
+      <div><div class="sub">Monate</div><div class="step"><button data-step="months" data-d="-1" aria-label="Monate weniger">−</button><div class="field"><input id="months" inputmode="numeric" autocomplete="off"></div><button data-step="months" data-d="1" aria-label="Monate mehr">+</button></div></div>
+    </div></div>
+
+  <div class="row" id="payBox"><label for="payment" id="payLabel">Zahlbetrag</label>
+    <div class="step"><button data-step="payment" data-d="-10" aria-label="Rate senken">−</button><div class="field" style="width:130px"><input id="payment" inputmode="decimal" autocomplete="off"><span class="u">€</span></div><button data-step="payment" data-d="10" aria-label="Rate erhöhen">+</button></div></div>
+
+  <div class="row"><label for="sonder">Jährl. Sondertilgung</label><div class="field"><input id="sonder" inputmode="decimal" autocomplete="off"><span class="u">€</span></div></div>
+  <div class="row"><label for="balloon">Schlussrate</label><div class="field"><input id="balloon" inputmode="decimal" autocomplete="off"><span class="u">€</span></div></div>
+  <div class="row"><label for="start">Erste Zahlung</label><input type="month" id="start"></div>
+</aside>
+
+<style>
+section.res{display:flex;flex-direction:column;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;overflow:hidden}
+.kpi{padding:14px 18px;border-right:1px solid var(--line)}
+.kpi:last-child{border-right:0}
+.kpi .l{font-size:13px;color:var(--mute)}
+.kpi .v{font-size:clamp(20px,2.4vw,30px);font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:2px}
+.kpi .s{font-size:12.5px;color:var(--mute);margin-top:2px}
+.kpi.main .v{color:var(--acc)}
+@media(max-width:640px){.kpis{grid-template-columns:1fr 1fr}.kpi:nth-child(2){border-right:0}.kpi:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+.err{display:none;background:color-mix(in srgb,#d93a3a 14%,var(--panel));border:1px solid #d93a3a;color:var(--ink);border-radius:12px;padding:12px 16px}
+.err.on{display:block}
+</style>
+<section class="res">
+  <div class="card kpis" id="kpis">
+    <div class="kpi main"><div class="l" id="k1l">Zahlbetrag</div><div class="v" id="k1">–</div><div class="s" id="k1s"></div></div>
+    <div class="kpi"><div class="l">Laufzeit</div><div class="v" id="k2">–</div><div class="s" id="k2s"></div></div>
+    <div class="kpi"><div class="l">Zinsen gesamt</div><div class="v" id="k3">–</div><div class="s" id="k3s"></div></div>
+    <div class="kpi"><div class="l">Gesamtkosten</div><div class="v" id="k4">–</div><div class="s" id="k4s"></div></div>
+  </div>
+  <div class="err" id="err"></div>
+
+<style>
+.tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;min-height:44px;padding:0 16px;border-radius:10px;font-size:15px;color:var(--mute);cursor:pointer;font-weight:600}
+.tabs button.on{background:var(--seg);color:var(--ink)}
+.pane{display:none}.pane.on{display:block}
+.tw{overflow:auto;max-height:calc(100vh - 290px);min-height:320px}
+@media(max-width:960px){.tw{max-height:70vh}}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+thead th{position:sticky;top:0;background:var(--nav);color:#fff;font-weight:600;font-size:13px;padding:10px 12px;text-align:right;white-space:nowrap;z-index:1}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 12px;text-align:right;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);white-space:nowrap}
+td.z{color:var(--zins)}td.t{color:var(--til)}td.x{color:var(--son)}td.r{font-weight:700}td.d,td.n{color:var(--mute)}
+tr.yr td{background:var(--seg);font-weight:700;border-bottom:2px solid color-mix(in srgb,var(--acc) 55%,transparent);font-size:14px}
+tr.st td{color:var(--mute);font-style:italic}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mute);padding:14px 18px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.chartwrap{padding:4px 18px 18px;position:relative}
+.ch{font-size:15px;font-weight:600;padding:16px 18px 0}
+.donutbox{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;align-items:center;padding:24px}
+@media(max-width:640px){.donutbox{grid-template-columns:1fr}}
+.split{display:flex;flex-direction:column;gap:14px}
+.split .it .h{display:flex;justify-content:space-between;font-size:15px}
+.split .it .h b{font-variant-numeric:tabular-nums}
+.bar{height:10px;border-radius:5px;background:var(--seg);overflow:hidden;margin-top:6px}
+.bar span{display:block;height:100%;border-radius:5px}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.15);display:none;white-space:nowrap;z-index:3}
+.tip b{display:block;margin-bottom:2px}
+svg text{fill:var(--mute);font-size:12px;font-family:inherit}
+</style>
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button class="on" data-tab="plan">Tilgungsplan</button>
+      <button data-tab="split">Aufteilung</button>
+      <button data-tab="flow">Kreditverlauf</button>
+    </div>
+    <div class="pane on" id="p-plan"><div class="tw"><table>
+      <thead><tr><th>Nr.</th><th>Fällig</th><th>Zins</th><th>Tilgung</th><th>Sondertilg.</th><th>Zahlung</th><th>Restschuld</th></tr></thead>
+      <tbody id="tb"></tbody></table></div></div>
+    <div class="pane" id="p-split"><div class="donutbox">
+      <svg id="donut" viewBox="0 0 200 200" role="img" aria-label="Aufteilung der Gesamtkosten"></svg>
+      <div class="split" id="splitList"></div></div></div>
+    <div class="pane" id="p-flow">
+      <div class="ch">Zahlungen je Kreditjahr</div>
+      <div class="legend" style="padding-top:6px"><span><i style="background:var(--til)"></i>Tilgung</span><span><i style="background:var(--son)"></i>Sondertilgung</span><span><i style="background:var(--zins)"></i>Zinsen</span></div>
+      <div class="chartwrap"><svg id="bars" width="100%" height="300"></svg><div class="tip" id="tip"></div></div>
+      <div class="ch">Restschuld am Ende jedes Kreditjahres</div>
+      <div class="chartwrap"><svg id="line" width="100%" height="220"></svg><div class="tip" id="tip2"></div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%) translateY(20px);background:#14202e;color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;opacity:0;transition:.25s;pointer-events:none;max-width:90vw;z-index:20}
+.toast.on{opacity:1;transform:translateX(-50%)}
+</style>
+<div class="toast" id="toast"></div>
+
+<script id="core">
+/* ---------- Rechenkern ---------- */
+const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
+
+function periodRate(p){
+  const i = p.rate / 100, k = p.intFreq, m = p.payFreq;
+  return i === 0 ? 0 : Math.pow(1 + i / k, k / m) - 1;   // konformer Zinssatz je Zahlungsperiode
+}
+function nPeriods(p){ return Math.max(1, Math.ceil((p.years * 12 + p.months) / (12 / p.payFreq) - 1e-9)); }
+
+// Restschuld nach n Perioden ohne Begrenzung (für die Ratenberechnung, linear in der Rate)
+function rawEnd(p, pay, n, r){
+  let B = p.P;
+  for (let t = 1; t <= n; t++){
+    if (p.timing === 'pre'){ B -= pay; B += B * r; } else { B += B * r; B -= pay; }
+    if (p.sonder > 0 && t % p.payFreq === 0) B -= p.sonder;
+  }
+  return B;
+}
+
+function calc(p){
+  const r = periodRate(p), m = p.payFreq;
+  let pay, n = null;
+  if (p.mode === 'payment'){
+    n = nPeriods(p);
+    const f0 = rawEnd(p, 0, n, r), f1 = rawEnd(p, 1, n, r);
+    pay = (f0 - p.balloon) / (f0 - f1);
+    pay = Math.ceil(pay * 100 - 1e-6) / 100;
+    if (!(pay > 0)) return { error: 'Mit diesen Werten ist keine regelmäßige Zahlung nötig – Sondertilgung oder Schlussrate decken den Kredit bereits.' };
+  } else {
+    pay = p.payment;
+    const firstInt = p.timing === 'pre' ? (p.P - pay) * r : p.P * r;
+    if (!(pay > 0)) return { error: 'Bitte einen Zahlbetrag größer als 0 eingeben.' };
+    if (pay <= firstInt + 0.005 && !(p.sonder > 0)) return { error: 'Der Zahlbetrag deckt nicht einmal die Zinsen (' + fmt(firstInt) + ' € je Periode). Der Kredit würde nie getilgt.' };
+  }
+  const rows = []; let B = p.P, t = 0;
+  const LIMIT = 1200;
+  while (B > 0.004 && t < LIMIT){
+    t++;
+    let pt, interest;
+    if (p.timing === 'pre'){
+      pt = Math.min(pay, B); const B1 = B - pt; interest = r2(B1 * r); B = B1 + interest;
+    } else {
+      interest = r2(B * r); const due = B + interest; pt = Math.min(pay, due); B = due - pt;
+    }
+    let extra = 0;
+    if (p.sonder > 0 && t % m === 0 && B > 0){ extra = Math.min(p.sonder, B); B -= extra; }
+    if (p.mode === 'payment' && t === n){ pt += B; B = 0; }                       // Schlussrate / Restbetrag
+    else if (p.mode === 'term' && p.balloon > 0 && B > 0 && B <= p.balloon + 0.004){ pt += B; B = 0; }
+    B = r2(B); pt = r2(pt);
+    rows.push({ t, interest, til: r2(pt - interest), extra: r2(extra), pay: pt, rest: B });
+  }
+  if (B > 0.004) return { error: 'Der Kredit wäre nach 100 Jahren noch nicht getilgt. Bitte Zahlbetrag erhöhen.' };
+  const sum = k => r2(rows.reduce((a, x) => a + x[k], 0));
+  const cnt = rows.length, monthsTotal = cnt * (12 / m);
+  return { rate: r, payment: pay, rows, count: cnt, months: monthsTotal,
+    interest: sum('interest'), extra: sum('extra'), paid: sum('pay'),
+    total: r2(sum('pay') + sum('extra')), last: rows[cnt - 1] };
+}
+
+function fmt(x, d = 2){ return (x ?? 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function dueLabel(start, t, m){
+  const [y, mo] = (start || '').split('-').map(Number);
+  if (!y) return '';
+  const idx = (y * 12 + (mo - 1)) + (t - 1) * (12 / m);
+  return String(idx % 12 + 1).padStart(2, '0') + '/' + Math.floor(idx / 12);
+}
+function yearGroups(res, m){
+  const g = [];
+  res.rows.forEach((x, i) => {
+    const y = Math.floor(i / m);
+    g[y] ??= { y: y + 1, interest: 0, til: 0, extra: 0, pay: 0, rest: 0 };
+    const o = g[y]; o.interest += x.interest; o.til += x.til; o.extra += x.extra; o.pay += x.pay; o.rest = x.rest;
+  });
+  g.forEach(o => { for (const k of ['interest', 'til', 'extra', 'pay']) o[k] = r2(o[k]); });
+  return g;
+}
+
+/* ---------- XLSX-Writer (ohne Bibliothek) ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b){ let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files){
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  for (const [name, text] of files){
+    const nb = enc.encode(name), db = enc.encode(text), crc = crc32(db);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, 0, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, db.length, true);
+    h.setUint32(22, db.length, true); h.setUint16(26, nb.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), nb, db);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true);
+    c.setUint32(20, db.length, true); c.setUint32(24, db.length, true); c.setUint16(28, nb.length, true);
+    c.setUint32(42, off, true);
+    cen.push(new Uint8Array(c.buffer), nb);
+    off += 30 + nb.length + db.length;
+  }
+  const cs = cen.reduce((a, b) => a + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  const all = [...parts, ...cen, new Uint8Array(e.buffer)];
+  const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0;
+  for (const a of all){ out.set(a, p); p += a.length; }
+  return out;
+}
+const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colL = i => { let s = ''; i++; while (i){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+// Zelle: Zahl, String, {v, s} oder {f, v, s}; s: 1 fett, 2 Betrag, 3 Betrag fett, 4 Kopf, 5 Prozent, 6 Titel
+function sheetXml(rows, widths, freeze){
+  const body = rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((c, ci) => {
+    if (c === null || c === undefined || c === '') return '';
+    const ref = colL(ci) + (ri + 1);
+    const o = typeof c === 'object' ? c : { v: c };
+    const s = o.s ? ' s="' + o.s + '"' : '';
+    if (o.f) return '<c r="' + ref + '"' + s + '><f>' + xe(o.f) + '</f><v>' + (o.v ?? 0) + '</v></c>';
+    if (typeof o.v === 'number') return '<c r="' + ref + '"' + s + '><v>' + o.v + '</v></c>';
+    return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + xe(o.v) + '</t></is></c>';
+  }).join('') + '</row>').join('');
+  const views = freeze ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="' + freeze + '" topLeftCell="A' + (freeze + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+  const cols = '<cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + views + cols + '<sheetData>' + body + '</sheetData></worksheet>';
+}
+function buildXlsx(p, res, title){
+  const m = p.payFreq, M = v => ({ v, s: 2 }), H = v => ({ v, s: 4 });
+  const freqName = { 12: 'Monatlich', 4: 'pro Quartal', 1: 'Jährlich' };
+  // Tilgungsplan
+  const plan = [[H('Nr.'), H('Fällig'), H('Zins'), H('Tilgung'), H('Sondertilgung'), H('Zahlung'), H('Restschuld')],
+    [0, 'Auszahlung', '', '', '', '', M(p.P)]];
+  res.rows.forEach(x => plan.push([x.t, dueLabel(p.start, x.t, m), M(x.interest), M(x.til), M(x.extra), M(x.pay), M(x.rest)]));
+  const L = plan.length;
+  plan.push([{ v: 'Summe', s: 1 }, '', { f: 'SUM(C3:C' + L + ')', v: res.interest, s: 3 }, { f: 'SUM(D3:D' + L + ')', v: r2(res.paid - res.interest), s: 3 },
+    { f: 'SUM(E3:E' + L + ')', v: res.extra, s: 3 }, { f: 'SUM(F3:F' + L + ')', v: res.paid, s: 3 }, '']);
+  // Jahresübersicht
+  const yg = yearGroups(res, m);
+  const yr = [[H('Kreditjahr'), H('Zinsen'), H('Tilgung'), H('Sondertilgung'), H('Zahlungen'), H('Restschuld Jahresende')]];
+  yg.forEach(o => yr.push([o.y, M(o.interest), M(o.til), M(o.extra), M(o.pay), M(o.rest)]));
+  const YL = yr.length;
+  yr.push([{ v: 'Summe', s: 1 }, { f: 'SUM(B2:B' + YL + ')', v: res.interest, s: 3 }, { f: 'SUM(C2:C' + YL + ')', v: r2(res.paid - res.interest), s: 3 },
+    { f: 'SUM(D2:D' + YL + ')', v: res.extra, s: 3 }, { f: 'SUM(E2:E' + YL + ')', v: res.paid, s: 3 }, '']);
+  // Übersicht
+  const y = Math.floor(res.months / 12), mo = Math.round(res.months % 12);
+  const ov = [[{ v: title || 'Kreditberechnung', s: 6 }], [],
+    [{ v: 'Eingaben', s: 1 }],
+    ['Kreditsumme', M(p.P)], ['Zinssatz p.a.', { v: p.rate / 100, s: 5 }],
+    ['Zahlungen', freqName[m]], ['Zinsperiode', freqName[p.intFreq]],
+    ['Zahlung fällig', p.timing === 'pre' ? 'Periodenanfang' : 'Periodenende'],
+    ['Jährliche Sondertilgung', M(p.sonder)], ['Schlussrate', M(p.balloon)],
+    ['Erste Zahlung', dueLabel(p.start, 1, m)], [],
+    [{ v: 'Ergebnis', s: 1 }],
+    ['Zahlbetrag je Periode', M(res.payment)], ['Letzte Zahlung', M(res.last.pay)],
+    ['Anzahl Zahlungen', res.count], ['Laufzeit', y + ' Jahr(e) ' + mo + ' Monat(e)'],
+    ['Zinsen gesamt', { f: "'Tilgungsplan'!C" + (L + 1), v: res.interest, s: 2 }],
+    ['Sondertilgungen gesamt', { f: "'Tilgungsplan'!E" + (L + 1), v: res.extra, s: 2 }],
+    ['Gesamtkosten (alle Zahlungen)', { f: "'Tilgungsplan'!F" + (L + 1) + "+'Tilgungsplan'!E" + (L + 1), v: res.total, s: 3 }],
+    [], ['Erstellt am ' + new Date().toLocaleDateString('de-DE')]];
+  const sheets = [['Übersicht', sheetXml(ov, [32, 22], 0)], ['Tilgungsplan', sheetXml(plan, [8, 12, 14, 14, 15, 14, 16], 1)], ['Jahresübersicht', sheetXml(yr, [11, 14, 14, 15, 14, 22], 1)]];
+  const NS = 'http://schemas.openxmlformats.org/';
+  const files = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="' + NS + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((s, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + NS + 'package/2006/relationships"><Relationship Id="rId1" Type="' + NS + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="' + NS + 'spreadsheetml/2006/main" xmlns:r="' + NS + 'officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => '<sheet name="' + xe(s[0]) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + NS + 'package/2006/relationships">' + sheets.map((s, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + NS + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + NS + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="' + NS + 'spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF0B2E57"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B2E57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"/><bottom style="double"/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ...sheets.map((s, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', s[1]])
+  ];
+  return zip(files);
+}
+</script>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEF = { mode: 'term', payFreq: 12, intFreq: 12, timing: 'pre', P: 37000, rate: 5, years: 4, months: 0, payment: 850, sonder: 0, balloon: 0, start: '', name: '' };
+let S = { ...DEF };
+try { Object.assign(S, JSON.parse(localStorage.getItem('kreditrechner.v1') || '{}')); } catch (e) {}
+if (!S.start){ const d = new Date(); d.setMonth(d.getMonth() + 1); S.start = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+let RES = null;
+
+const parseDe = s => { s = String(s).trim().replace(/\s|€|%/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const v = parseFloat(s); return isFinite(v) ? v : 0; };
+const money = ['P', 'payment', 'sonder', 'balloon'];
+
+function writeFields(skip){
+  for (const k of money) if (k !== skip) $(k).value = fmt(S[k]);
+  if (skip !== 'rate') $('rate').value = fmt(S.rate, 2);
+  if (skip !== 'years') $('years').value = S.years;
+  if (skip !== 'months') $('months').value = S.months;
+  $('Pr').value = S.P; $('rater').value = S.rate;
+  $('start').value = S.start; if (skip !== 'name') $('name').value = S.name;
+  document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(S[g.dataset.k]) === b.dataset.v)));
+}
+
+function update(skip){
+  const comp = S.mode === 'payment';
+  $('modeHint').textContent = comp ? 'Rate aus Laufzeit' : 'Laufzeit aus Rate';
+  const per = { 12: 'Monat', 4: 'Quartal', 1: 'Jahr' }[S.payFreq];
+  $('payLabel').textContent = 'Zahlbetrag / ' + per;
+  RES = calc(S);
+  const err = $('err');
+  if (RES.error){ err.textContent = RES.error; err.classList.add('on'); } else err.classList.remove('on');
+  // berechnete Felder
+  $('payment').closest('.field').classList.toggle('ro', comp);
+  $('payment').readOnly = comp;
+  document.querySelectorAll('[data-step=payment]').forEach(b => b.classList.toggle('dis', comp));
+  ['years', 'months'].forEach(k => { $(k).readOnly = !comp; $(k).closest('.field').classList.toggle('ro', !comp); });
+  document.querySelectorAll('[data-step=years],[data-step=months]').forEach(b => b.classList.toggle('dis', !comp));
+  if (!RES.error){
+    if (comp) S.payment = RES.payment;
+    else { S.years = Math.floor(RES.months / 12); S.months = Math.round(RES.months % 12); }
+  }
+  $('termHint').textContent = comp ? '' : 'berechnet';
+  writeFields(skip);
+  render();
+  try { localStorage.setItem('kreditrechner.v1', JSON.stringify(S)); } catch (e) {}
+}
+
+function render(){
+  const R = RES, per = { 12: 'Monat', 4: 'Quartal', 1: 'Jahr' }[S.payFreq];
+  if (R.error){ ['k1', 'k2', 'k3', 'k4'].forEach(k => $(k).textContent = '–'); ['k1s', 'k2s', 'k3s', 'k4s'].forEach(k => $(k).textContent = ''); $('tb').innerHTML = ''; drawCharts(); return; }
+  $('k1l').textContent = 'Zahlbetrag je ' + per;
+  $('k1').textContent = fmt(R.payment) + ' €';
+  $('k1s').textContent = Math.abs(R.last.pay - R.payment) > 0.009 ? 'letzte Zahlung ' + fmt(R.last.pay) + ' €' : 'gleichbleibend';
+  const y = Math.floor(R.months / 12), mo = Math.round(R.months % 12);
+  $('k2').textContent = y + ' J. ' + mo + ' M.';
+  $('k2s').textContent = R.count + ' Zahlungen · bis ' + dueLabel(S.start, R.count, S.payFreq);
+  $('k3').textContent = fmt(R.interest) + ' €';
+  $('k3s').textContent = fmt(R.interest / S.P * 100, 1) + ' % der Kreditsumme';
+  $('k4').textContent = fmt(R.total) + ' €';
+  $('k4s').textContent = R.extra > 0 ? 'inkl. ' + fmt(R.extra) + ' € Sondertilgung' : 'Summe aller Zahlungen';
+  // Tabelle
+  const m = S.payFreq, h = ['<tr class="st"><td>0</td><td class="d">' + dueLabel(S.start, 1, m) + '</td><td></td><td></td><td></td><td>Auszahlung</td><td class="r">' + fmt(S.P) + '</td></tr>'];
+  const yg = yearGroups(R, m);
+  R.rows.forEach((x, i) => {
+    h.push('<tr><td class="n">' + x.t + '</td><td class="d">' + dueLabel(S.start, x.t, m) + '</td><td class="z">' + fmt(x.interest) + '</td><td class="t">' + fmt(x.til) + '</td><td class="x">' + (x.extra ? fmt(x.extra) : '') + '</td><td>' + fmt(x.pay) + '</td><td class="r">' + fmt(x.rest) + '</td></tr>');
+    if ((i + 1) % m === 0 || i === R.rows.length - 1){
+      const g = yg[Math.floor(i / m)];
+      if (m > 1) h.push('<tr class="yr"><td colspan="2">' + g.y + '. Jahr</td><td class="z">' + fmt(g.interest) + '</td><td class="t">' + fmt(g.til) + '</td><td class="x">' + (g.extra ? fmt(g.extra) : '') + '</td><td>' + fmt(g.pay) + '</td><td class="r">' + fmt(g.rest) + '</td></tr>');
+    }
+  });
+  $('tb').innerHTML = h.join('');
+  drawCharts();
+}
+
+/* ---------- Diagramme ---------- */
+function drawCharts(){
+  const R = RES; if (!R || R.error){ $('donut').innerHTML = ''; $('splitList').innerHTML = ''; $('bars').innerHTML = ''; $('line').innerHTML = ''; return; }
+  // Donut
+  const regTil = r2(R.paid - R.interest), parts = [
+    { n: 'Tilgung (Raten)', v: regTil, c: 'var(--til)' }, { n: 'Sondertilgung', v: R.extra, c: 'var(--son)' }, { n: 'Zinsen', v: R.interest, c: 'var(--zins)' }].filter(x => x.v > 0.004);
+  const tot = parts.reduce((a, b) => a + b.v, 0); let a0 = -Math.PI / 2; const gap = parts.length > 1 ? 0.025 : 0;
+  const arc = (a1, a2) => { const R1 = 92, R0 = 62, p = (r, a) => (100 + r * Math.cos(a)).toFixed(2) + ' ' + (100 + r * Math.sin(a)).toFixed(2), L = a2 - a1 > Math.PI ? 1 : 0;
+    return 'M' + p(R1, a1) + 'A' + R1 + ' ' + R1 + ' 0 ' + L + ' 1 ' + p(R1, a2) + 'L' + p(R0, a2) + 'A' + R0 + ' ' + R0 + ' 0 ' + L + ' 0 ' + p(R0, a1) + 'Z'; };
+  $('donut').innerHTML = parts.map(x => { const a1 = a0 + gap / 2, a2 = a0 + x.v / tot * Math.PI * 2 - gap / 2; a0 += x.v / tot * Math.PI * 2;
+    return parts.length === 1 ? '<circle cx="100" cy="100" r="77" fill="none" stroke="' + x.c + '" stroke-width="30"/>' : '<path d="' + arc(a1, a2) + '" fill="' + x.c + '"><title>' + x.n + ': ' + fmt(x.v) + ' €</title></path>'; }).join('')
+    + '<text x="100" y="96" text-anchor="middle" style="font-size:11px">Gesamtkosten</text><text x="100" y="116" text-anchor="middle" style="font-size:16px;font-weight:700;fill:var(--ink)">' + fmt(tot, 0) + ' €</text>';
+  $('splitList').innerHTML = parts.map(x => '<div class="it"><div class="h"><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:' + x.c + ';margin-right:8px;vertical-align:-1px"></i>' + x.n + '</span><b>' + fmt(x.v) + ' €</b></div><div class="bar"><span style="width:' + (x.v / tot * 100).toFixed(1) + '%;background:' + x.c + '"></span></div><div class="sub">' + fmt(x.v / tot * 100, 1) + ' % der Gesamtkosten</div></div>').join('')
+    + '<div class="it"><div class="h"><span>Effektive Zinslast</span><b>' + fmt(R.interest / S.P * 100, 1) + ' %</b></div><div class="sub">Zinsen im Verhältnis zur Kreditsumme</div></div>';
+  if ($('p-flow').classList.contains('on')) drawFlow();
+}
+function niceMax(v){ const e = Math.pow(10, Math.floor(Math.log10(v || 1))), f = v / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; }
+function drawFlow(){
+  const R = RES; if (!R || R.error) return;
+  const yg = yearGroups(R, S.payFreq), svg = $('bars'), W = svg.clientWidth || 600, H = 300, pl = 64, pr = 8, pt = 10, pb = 26;
+  const max = niceMax(Math.max(...yg.map(g => g.til + g.extra + g.interest)));
+  const bw = (W - pl - pr) / yg.length, w = Math.max(2, Math.min(56, bw * 0.7)), sy = v => (H - pb) - v / max * (H - pb - pt);
+  let s = '';
+  for (let i = 0; i <= 4; i++){ const v = max * i / 4, y = sy(v); s += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)"/><text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end">' + fmt(v, 0) + '</text>'; }
+  const every = Math.ceil(yg.length / Math.max(1, Math.floor((W - pl) / 44)));
+  yg.forEach((g, i) => { const x = pl + bw * i + (bw - w) / 2; let base = 0;
+    for (const [v, c] of [[g.til, 'var(--til)'], [g.extra, 'var(--son)'], [g.interest, 'var(--zins)']]){ if (v <= 0) continue;
+      const y1 = sy(base + v), y0 = sy(base); s += '<rect x="' + x + '" y="' + y1 + '" width="' + w + '" height="' + Math.max(0, y0 - y1 - (base > 0 || v < max ? 1 : 0)) + '" rx="2" fill="' + c + '"/>'; base += v; }
+    if (i % every === 0) s += '<text x="' + (x + w / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + g.y + '</text>';
+    s += '<rect class="hit" data-i="' + i + '" x="' + (pl + bw * i) + '" y="' + pt + '" width="' + bw + '" height="' + (H - pb - pt) + '" fill="transparent"/>'; });
+  svg.innerHTML = s;
+  const tip = $('tip');
+  svg.onpointermove = e => { const r = e.target.closest('.hit'); if (!r){ tip.style.display = 'none'; return; } const g = yg[+r.dataset.i];
+    tip.innerHTML = '<b>' + g.y + '. Kreditjahr</b>Tilgung ' + fmt(g.til) + ' €<br>' + (g.extra ? 'Sondertilgung ' + fmt(g.extra) + ' €<br>' : '') + 'Zinsen ' + fmt(g.interest) + ' €<br>Restschuld ' + fmt(g.rest) + ' €';
+    tip.style.display = 'block'; const bx = svg.getBoundingClientRect(); let lx = e.clientX - bx.left + 26; if (lx + tip.offsetWidth > bx.width) lx = e.clientX - bx.left - tip.offsetWidth - 12; tip.style.left = lx + 'px'; tip.style.top = '20px'; };
+  svg.onpointerleave = () => tip.style.display = 'none';
+  // Restschuld-Linie
+  const L = $('line'), W2 = L.clientWidth || 600, H2 = 220, pts = [{ y: 0, rest: S.P }, ...yg.map(g => ({ y: g.y, rest: g.rest }))];
+  const mx = niceMax(S.P), sx = i => pl + i / (pts.length - 1) * (W2 - pl - 12), sy2 = v => (H2 - pb) - v / mx * (H2 - pb - pt);
+  let l = '';
+  for (let i = 0; i <= 4; i++){ const v = mx * i / 4, y = sy2(v); l += '<line x1="' + pl + '" x2="' + (W2 - 12) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)"/><text x="' + (pl - 8) + '" y="' + (y + 4) + '" text-anchor="end">' + fmt(v, 0) + '</text>'; }
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + sx(i).toFixed(1) + ' ' + sy2(p.rest).toFixed(1)).join('');
+  l += '<path d="' + d + 'L' + sx(pts.length - 1) + ' ' + sy2(0) + 'L' + sx(0) + ' ' + sy2(0) + 'Z" fill="var(--til)" opacity=".12"/><path d="' + d + '" fill="none" stroke="var(--til)" stroke-width="2"/>';
+  const ev2 = Math.ceil(pts.length / Math.max(1, Math.floor((W2 - pl) / 44)));
+  pts.forEach((p, i) => { if (i % ev2 === 0) l += '<text x="' + sx(i) + '" y="' + (H2 - 8) + '" text-anchor="middle">' + p.y + '</text>'; });
+  l += '<line id="cross" y1="' + pt + '" y2="' + (H2 - pb) + '" stroke="var(--mute)" stroke-dasharray="3 3" style="display:none"/><circle id="dot" r="5" fill="var(--til)" stroke="var(--panel)" stroke-width="2" style="display:none"/>';
+  L.innerHTML = l;
+  const tip2 = $('tip2');
+  L.onpointermove = e => { const bx = L.getBoundingClientRect(), x = e.clientX - bx.left; const i = Math.max(0, Math.min(pts.length - 1, Math.round((x - pl) / (W2 - pl - 12) * (pts.length - 1)))), p = pts[i];
+    const c = $('cross'), dt = $('dot'); c.setAttribute('x1', sx(i)); c.setAttribute('x2', sx(i)); c.style.display = ''; dt.setAttribute('cx', sx(i)); dt.setAttribute('cy', sy2(p.rest)); dt.style.display = '';
+    tip2.innerHTML = '<b>' + (p.y ? 'Ende ' + p.y + '. Jahr' : 'Auszahlung') + '</b>Restschuld ' + fmt(p.rest) + ' €'; tip2.style.display = 'block';
+    let lx = sx(i) + 26; if (lx + tip2.offsetWidth > bx.width) lx = sx(i) - tip2.offsetWidth - 4; tip2.style.left = lx + 'px'; tip2.style.top = '14px'; };
+  L.onpointerleave = () => { tip2.style.display = 'none'; const c = $('cross'), dt = $('dot'); if (c){ c.style.display = 'none'; dt.style.display = 'none'; } };
+}
+const ro = new ResizeObserver(() => { if ($('p-flow').classList.contains('on')) drawFlow(); });
+ro.observe($('p-flow'));
+
+/* ---------- Eingaben ---------- */
+document.querySelectorAll('.seg').forEach(g => g.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = g.dataset.k; S[k] = /^\d+$/.test(b.dataset.v) ? +b.dataset.v : b.dataset.v; update();
+}));
+money.forEach(k => {
+  $(k).addEventListener('input', () => { S[k] = Math.max(0, parseDe($(k).value)); update(k); });
+  $(k).addEventListener('blur', () => update());
+  $(k).addEventListener('focus', () => setTimeout(() => $(k).select(), 0));
+});
+$('rate').addEventListener('input', () => { S.rate = Math.min(30, Math.max(0, parseDe($('rate').value))); update('rate'); });
+$('rate').addEventListener('blur', () => update());
+['years', 'months'].forEach(k => {
+  $(k).addEventListener('input', () => { S[k] = Math.max(0, Math.round(parseDe($(k).value))); normTerm(); update(k); });
+  $(k).addEventListener('blur', () => update());
+});
+function normTerm(){ if (S.months > 11){ S.years += Math.floor(S.months / 12); S.months %= 12; } if (S.years > 50) S.years = 50; if (S.years === 0 && S.months === 0) S.months = 1; }
+$('Pr').addEventListener('input', () => { S.P = +$('Pr').value; update(); });
+$('rater').addEventListener('input', () => { S.rate = +$('rater').value; update(); });
+$('start').addEventListener('change', () => { S.start = $('start').value || S.start; update(); });
+$('name').addEventListener('input', () => { S.name = $('name').value; try { localStorage.setItem('kreditrechner.v1', JSON.stringify(S)); } catch (e) {} });
+
+// Plus/Minus mit Gedrückthalten
+function stepOnce(b){
+  const k = b.dataset.step, d = +b.dataset.d;
+  if (k === 'months'){ let t = S.years * 12 + S.months + d; t = Math.max(1, Math.min(600, t)); S.years = Math.floor(t / 12); S.months = t % 12; }
+  else if (k === 'years'){ S.years = Math.max(0, Math.min(50, S.years + d)); normTerm(); }
+  else if (k === 'rate'){ S.rate = Math.max(0, Math.min(30, Math.round((S.rate + d) * 100) / 100)); }
+  else S[k] = Math.max(0, r2(S[k] + d));
+  update();
+}
+let holdT, holdI;
+document.querySelectorAll('[data-step]').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); stepOnce(b); holdT = setTimeout(() => { holdI = setInterval(() => stepOnce(b), 70); }, 400); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { clearTimeout(holdT); clearInterval(holdI); }));
+  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); stepOnce(b); } });
+});
+
+// Tabs
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + b.dataset.tab));
+  if (b.dataset.tab === 'flow') drawFlow();
+});
+
+/* ---------- Export ---------- */
+function toast(msg, ms = 3200){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms); }
+function fileName(){ const n = (S.name || 'Kredit').replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'Kredit'; return n + ' Tilgungsplan.xlsx'; }
+let DL = null;
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { DL = d; }).catch(() => {});
+$('btnXlsx').addEventListener('click', async () => {
+  if (!RES || RES.error){ toast('Bitte zuerst gültige Werte eingeben.'); return; }
+  const data = buildXlsx(S, RES, S.name || 'Kreditberechnung');
+  const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const name = fileName();
+  if (DL){
+    try { await DL.save({ filename: name, data: data }); toast('Excel-Datei „' + name + '“ gespeichert.'); }
+    catch (e) { if (!e || e.code !== 'declined') toast('Speichern nicht möglich – bitte „Kopieren“ nutzen.'); }
+    return;
+  }
+  try {
+    const file = new File([data], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try {
+    const url = URL.createObjectURL(new Blob([data], { type }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast('Excel-Datei „' + name + '“ erstellt.');
+  } catch (e) { toast('Export nicht möglich – bitte „Kopieren“ nutzen.'); }
+});
+$('btnCopy').addEventListener('click', async () => {
+  if (!RES || RES.error) return;
+  const m = S.payFreq, lines = ['Nr.\tFällig\tZins\tTilgung\tSondertilgung\tZahlung\tRestschuld', '0\t\t\t\t\t\t' + fmt(S.P)];
+  RES.rows.forEach(x => lines.push([x.t, dueLabel(S.start, x.t, m), fmt(x.interest), fmt(x.til), fmt(x.extra), fmt(x.pay), fmt(x.rest)].join('\t')));
+  try { await navigator.clipboard.writeText(lines.join('\n')); toast('Tilgungsplan kopiert – in Excel oder Numbers einfügen.'); }
+  catch (e) { toast('Kopieren wurde vom Browser verweigert.'); }
+});
+
+if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self){
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+update();
+}
+</script>
+</body>
+</html>

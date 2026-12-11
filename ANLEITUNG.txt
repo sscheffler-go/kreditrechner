@@ -1,0 +1,33 @@
+Kreditrechner – Installation auf dem iPad
+==========================================
+
+Die App ist eine Web-App (PWA). Sie läuft nach der Installation im Vollbild,
+ohne Safari-Leiste, mit eigenem Symbol auf dem Home-Bildschirm und auch offline.
+
+1. Dateien online stellen (einmalig, kostenlos)
+   Am einfachsten: https://app.netlify.com/drop öffnen und diesen ganzen
+   Ordner hineinziehen. Man erhält eine Adresse wie https://xyz.netlify.app
+   (Alternativ: GitHub Pages oder ein eigener Webspace – wichtig ist https.)
+
+2. Auf dem iPad die Adresse in Safari öffnen.
+
+3. Teilen-Symbol antippen → „Zum Home-Bildschirm“ → „Hinzufügen“.
+
+Excel-Export
+   „Excel-Export“ erzeugt eine .xlsx-Datei mit drei Blättern:
+   Übersicht, Tilgungsplan (mit Summenformeln) und Jahresübersicht.
+   Auf dem iPad öffnet sich das Teilen-Menü: „In Dateien sichern“,
+   direkt in Excel/Numbers öffnen oder per Mail versenden.
+
+Inhalt des Ordners
+   index.html            die App (Rechenkern, Oberfläche, Excel-Erzeugung)
+   manifest.webmanifest  App-Name, Farben, Symbole
+   sw.js                 Offline-Zwischenspeicher
+   icon-*.png            App-Symbole
+
+Rechenweise
+   Zinsen werden je Zahlungsperiode auf die Restschuld gerechnet und auf
+   Cent gerundet. Bei „Periodenanfang“ wird die Zahlung zuerst abgezogen
+   und dann verzinst (wie in iLohn+Kredit). Weichen Zinsperiode und
+   Zahlungsrhythmus voneinander ab, wird der konforme Periodenzins verwendet.
+   Sondertilgungen werden am Ende jedes Kreditjahres gebucht.
